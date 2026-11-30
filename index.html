@@ -114,6 +114,18 @@
   .chat-meta b{display:block; font-size:15px; font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .chat-meta span{font-size:12px; color:var(--muted); display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .chat-meta .on{color:var(--ok)}
+  .call-net{display:flex; align-items:center; justify-content:center; gap:12px; font-size:12px; color:#c9d2e2;
+    font-variant-numeric:tabular-nums; margin-top:2px; opacity:.9}
+  .call-tabs{display:flex; gap:4px; padding:3px; border-radius:22px; background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.14); margin-bottom:10px; flex:0 0 auto}
+  .call-tabs button{border:0; background:none; color:#c9d2e2; font-size:13px; padding:7px 18px;
+    border-radius:18px; cursor:pointer}
+  .call-tabs button.on{background:var(--accent); color:#fff}
+  .call-overlay.mini .call-tabs,.call-overlay.sharing .call-tabs{display:none}
+  .call-net span{white-space:nowrap}
+  .call-net .ok{color:#34d399}
+  .call-net .mid{color:#fbbf24}
+  .call-net .bad{color:#f87171}
 
   #messages{
     flex:1; overflow-y:auto; padding:16px 14px 10px; display:flex; flex-direction:column; gap:6px;
@@ -273,7 +285,7 @@
   .person .txt{flex:1;min-width:0}
   .person b{display:block;font-size:14px}
   .person span{font-size:12px;color:var(--muted)}
-  .call-overlay{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;
+  .call-overlay{position:fixed;inset:0;z-index:95;display:flex;flex-direction:column;align-items:center;justify-content:center;
     background:rgba(8,10,14,.88);backdrop-filter:blur(8px);color:#fff;text-align:center;padding:24px}
   .call-body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
     width:100%;max-width:100%;max-height:100%}
@@ -328,7 +340,7 @@
   .call-overlay.mini .call-btns{gap:6px}
   .call-overlay.mini .call-btns button{width:34px;height:34px;font-size:15px}
   .call-overlay.mini .call-spk{width:34px;height:34px;font-size:14px}
-  .call-overlay.mini #callVideo,.call-overlay.mini #callFull{display:none}
+  .call-overlay.mini #callVideo,.call-overlay.mini #callFull,.call-overlay.mini #callNet{display:none}
 
   #callVideo{width:100%;max-width:min(96vw,1280px);max-height:56vh;border-radius:14px;background:#000;
     border:1px solid rgba(255,255,255,.18);object-fit:contain}
@@ -457,6 +469,7 @@
     <label for="setRec">Кодовое слово для сброса пароля</label>
     <input class="field" id="setRec" placeholder="например, имя питомца" aria-label="Кодовое слово">
     <button class="setup-go" id="setCreate">Создать аккаунт</button>
+    <button class="ghost" id="setLogin" style="width:100%;margin-top:10px">Войти в существующий аккаунт</button>
     <div id="setupAccounts" class="hidden" style="margin-top:14px">
       <div class="panel-title" style="text-align:center">Ваши аккаунты</div>
       <div id="setupAccList"></div>
@@ -509,16 +522,26 @@
   <div class="msg-acts" id="msgActs"></div>
 </div>
 <div class="call-overlay hidden" id="callOverlay">
+  <div class="call-tabs" id="callTabs">
+    <button type="button" class="on" data-mode="audio">Звонок</button>
+    <button type="button" data-mode="video">Видео</button>
+  </div>
   <div class="call-body">
     <div class="call-left">
       <div class="av" id="callAv">?</div>
       <video id="callVideo" class="hidden" autoplay playsinline muted></video>
       <h3 id="callTitle">Звонок</h3>
       <p id="callStatus">…</p>
+      <div class="call-net hidden" id="callNet">
+        <span id="cnPing">пинг —</span>
+        <span id="cnUp">↑ 0 Б/с</span>
+        <span id="cnDown">↓ 0 Б/с</span>
+      </div>
     </div>
     <div class="call-side">
       <div class="call-btns" id="callBtns"></div>
       <button type="button" class="call-spk hidden" id="callMic" aria-label="Выключить микрофон" aria-pressed="true">🎤</button>
+      <button type="button" class="call-spk hidden" id="callCam" aria-label="Камера" aria-pressed="false">🎥</button>
       <button type="button" class="call-spk hidden" id="callFull" aria-label="На весь экран">⛶</button>
       <button type="button" class="call-spk hidden" id="callSpeaker" aria-label="Громкая связь" aria-pressed="false">🔊</button>
       <button type="button" class="call-spk hidden" id="callShare" aria-label="Показать экран" aria-pressed="false">🖥</button>
@@ -653,6 +676,76 @@ safe-buffer/index.js:
   function norm(h) { return String(h || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, ''); }
   function human(b) { if (!b) return ''; if (b < 1024) return b + ' Б'; if (b < 1048576) return Math.round(b / 1024) + ' КБ'; return (b / 1048576).toFixed(1) + ' МБ'; }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /* ---------- пинг и трафик звонка ---------- */
+  var netTimer = 0, netPrev = null, netTick = 0;
+  function setPing(ms) {
+    var c = $('cnPing');
+    if (!c) return;
+    if (ms === null || ms === undefined) { c.textContent = 'пинг —'; c.className = ''; c.title = 'Нет ответа от сервера'; return; }
+    c.textContent = 'пинг ' + ms + ' мс';
+    c.className = ms < 150 ? 'ok' : ms < 400 ? 'mid' : 'bad';
+    c.title = 'Задержка до сервера: ' + ms + ' мс';
+  }
+  /* RTT меряем подтверждением QoS 1 на служебную тему — ответ приходит от брокера */
+  function pingOnce() {
+    if (!S.client || !S.client.connected) { setPing(null); return; }
+    var t0 = Date.now(), done = false;
+    var guard = setTimeout(function () { if (!done) setPing(null); }, 6000);
+    try {
+      S.client.publish('mtchat/v2/ping/' + S.dev, '', { qos: 1 }, function () {
+        if (done) return;
+        done = true;
+        clearTimeout(guard);
+        setPing(Date.now() - t0);
+      });
+    } catch (e) { clearTimeout(guard); setPing(null); }
+  }
+  function rate(bps) { return !bps ? '0 Б/с' : human(Math.round(bps)) + '/с'; }
+  /* отдача и приём — из WebRTC-статистики соединения, раз в секунду */
+  function callNetTick() {
+    var call = S.call;
+    if (!call) { stopCallNet(); return; }
+    netTick++;
+    if (netTick % 3 === 1) pingOnce();
+    if (!call.pc) return;
+    call.pc.getStats().then(function (st) {
+      var sent = 0, recv = 0, pair = null, best = -1;
+      st.forEach(function (r) {
+        if (r.type === 'candidate-pair' && (r.state === 'succeeded' || r.nominated)) {
+          var sum = (r.bytesSent || 0) + (r.bytesReceived || 0);
+          if (sum > best) { best = sum; pair = r; }
+        }
+      });
+      if (pair) { sent = pair.bytesSent || 0; recv = pair.bytesReceived || 0; }
+      if (!pair) st.forEach(function (r) {
+        if (r.type === 'outbound-rtp') sent += r.bytesSent || 0;
+        if (r.type === 'inbound-rtp') recv += r.bytesReceived || 0;
+      });
+      var now = Date.now();
+      if (netPrev) {
+        var dt = Math.max(0.2, (now - netPrev.t) / 1000);
+        $('cnUp').textContent = '↑ ' + rate((sent - netPrev.s) / dt);
+        $('cnDown').textContent = '↓ ' + rate((recv - netPrev.r) / dt);
+      }
+      netPrev = { t: now, s: sent, r: recv };
+    }).catch(function () {});
+  }
+  function startCallNet() {
+    if (netTimer) return;
+    netPrev = null; netTick = 0;
+    var box = $('callNet');
+    if (box) box.classList.remove('hidden');
+    callNetTick();
+    netTimer = setInterval(callNetTick, 1000);
+  }
+  function stopCallNet() {
+    if (netTimer) { clearInterval(netTimer); netTimer = 0; }
+    netPrev = null;
+    var box = $('callNet');
+    if (box) box.classList.add('hidden');
+    setPing(null);
+  }
   function toast(t) { el.toast.textContent = t; el.toast.className = 'show'; clearTimeout(toast.t); toast.t = setTimeout(function () { el.toast.className = ''; }, 2400); }
 
   /* ================= chats model ================= */
@@ -1203,6 +1296,41 @@ safe-buffer/index.js:
     });
   };
 
+  $('setLogin').onclick = function () {
+    var body = document.createElement('div');
+    var p = document.createElement('p');
+    p.textContent = 'Введите имя аккаунта и пароль — чаты и группы уже лежат на сервере и подтянутся сами.';
+    var hIn = field('', '@имя', ''); hIn.id = 'signinH'; hIn.spellcheck = false;
+    var pwIn = field('', 'Пароль', 'password'); pwIn.id = 'signinPw';
+    body.appendChild(p); body.appendChild(hIn); body.appendChild(pwIn);
+
+    showDialog({
+      title: 'Вход в аккаунт', body: body,
+      actions: [
+        { label: 'Отмена', onClick: function (c) { c(); } },
+        { label: 'Войти', kind: 'primary', onClick: function (c) {
+            var h = norm(hIn.value), pw = pwIn.value;
+            if (h.length < 3 || h.length > 20) { toast('Имя аккаунта: 3–20 символов'); hIn.focus(); return; }
+            if (pw.length < 4) { toast('Пароль минимум 4 символа'); pwIn.focus(); return; }
+            lookupProfile(h).then(function (prof) {
+              if (!prof) { toast('Аккаунт @' + h + ' не найден'); return; }
+              if (!prof.pw) { toast('У аккаунта @' + h + ' нет пароля — войти нельзя'); return; }
+              pwMatches(pw, prof.pw).then(function (ok) {
+                if (!ok) { toast('Неверный пароль'); pwIn.select(); return; }
+                c();
+                hideSetup();
+                acceptAccount(h, prof.n || h, prof.av, prof.pw, prof.rec);
+                if (!S.client || !S.client.connected) connect();
+                else { publishOnline(); S.client.subscribe(NS + 'inv/' + h, { qos: 0 }); }
+                renderList();
+                promptMicOnFirstTap();
+              });
+            });
+          } }
+      ]
+    });
+  };
+
   function makeAccount(h, n, av, p, w) {
     Promise.all([hashPass(p), hashPass(w)]).then(function (r) {
       S.acct = { h: h, n: n, av: av || '', pw: r[0], rec: r[1] };
@@ -1443,7 +1571,7 @@ safe-buffer/index.js:
   }
 
   function subscribeChat(chat) {
-    if (!S.client || !S.client.connected) return;
+    if (!S.client || !S.client.connected || !S.acct) return;
     S.client.subscribe(msgTopic(chat), { qos: 0 });
     S.client.subscribe(msgTopic(chat) + '/presence/+', { qos: 0 });
     if (chat.kind === 'dm') {
@@ -2321,6 +2449,49 @@ safe-buffer/index.js:
     if (v && v.webkitEnterFullscreen) { try { v.webkitEnterFullscreen(); } catch (e) {} }
   }
 
+  /* режимы звонка: обычный (иконка) и видео (камера, только ПК) */
+  function camAvailable() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && innerWidth > 820;
+  }
+  function setCallMode(mode) {
+    var call = S.call;
+    if (!call) return;
+    call.mode = mode === 'video' ? 'video' : 'audio';
+    var tabs = $('callTabs');
+    if (tabs) Array.prototype.forEach.call(tabs.children, function (b) {
+      b.classList.toggle('on', b.dataset.mode === call.mode);
+    });
+    $('callCam').classList.toggle('hidden', call.mode !== 'video' || !camAvailable() || !call.pc);
+    if (call.mode !== 'video' && call.cam) stopCam();
+  }
+  async function startCam() {
+    var call = S.call;
+    if (!call || !call.pc) { toast('Сначала начните звонок'); return; }
+    if (!camAvailable()) { toast('Камера доступна только на компьютере'); return; }
+    stopScreen();
+    try { call.cam = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false }); }
+    catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Камера не разрешена' : 'Не удалось включить камеру'); return; }
+    var track = call.cam.getVideoTracks()[0];
+    if (!call.videoTx) { try { call.videoTx = call.pc.addTransceiver(track, { direction: 'sendrecv' }); } catch (e) {} }
+    try { await call.videoTx.sender.replaceTrack(track); }
+    catch (e) { toast('Не удалось отправить камеру'); stopCam(); return; }
+    track.onended = function () { stopCam(); };
+    var b = $('callCam');
+    b.classList.add('on');
+    b.setAttribute('aria-pressed', 'true');
+    toast('Камера включена');
+  }
+  function stopCam() {
+    var call = S.call;
+    if (call && call.cam) {
+      call.cam.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      call.cam = null;
+    }
+    if (call && call.videoTx && !screenStream) { try { call.videoTx.sender.replaceTrack(null); } catch (e) {} }
+    var b = $('callCam');
+    if (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); }
+  }
+
   function attachRemoteVideo(ev) {
     var track = ev && ev.track;
     if (!track || track.kind !== 'video') return;
@@ -2369,9 +2540,11 @@ safe-buffer/index.js:
     micBtn.classList.toggle('hidden', !(callNow && callNow.stream));
     micBtn.classList.toggle('muted', !!(callNow && callNow.micOn === false));
     micBtn.textContent = (callNow && callNow.micOn === false) ? '🔇' : '🎤';
+    setCallMode(callNow ? (callNow.mode || 'audio') : 'audio');
     $('callFull').classList.toggle('hidden', $('callVideo').classList.contains('hidden'));
     $('callOverlay').classList.remove('mini');
     $('callOverlay').classList.remove('hidden');
+    startCallNet();
   }
   function hideCall() { $('callOverlay').classList.add('hidden'); }
 
@@ -2520,12 +2693,13 @@ safe-buffer/index.js:
 
   function endCall(broadcast, reason) {
     var call = S.call;
-    if (!call) { hideCall(); stopRing(); return; }
+    if (!call) { hideCall(); stopRing(); stopCallNet(); return; }
     stopRing();
     if (broadcast) publishCall(call.chatId, { sub: 'end', reason: reason || '' });
     applySpeaker(false);
     callAudio(false);
     stopScreen();
+    stopCam();
     var v = $('callVideo');
     if (v) { v.srcObject = null; v.classList.add('hidden'); }
     setSharing(false);
@@ -2536,6 +2710,7 @@ safe-buffer/index.js:
     try { if (call.stream) call.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
     S.call = null;
     hideCall();
+    stopCallNet();
   }
 
   /* запись о звонке в истории личного чата: время, слово «Звонок» и длительность */
@@ -3705,6 +3880,16 @@ $('recBtn').onclick = function () { if (S.rec) stopRecording(true); else startRe
   $('callSpeaker').onclick = function () { applySpeaker(!speakerOn); };
   $('callShare').onclick = function (e) { e.stopPropagation(); toggleScreen(); };
   $('callMic').onclick = function (e) { e.stopPropagation(); var c = S.call; if (c && c.stream) applyMic(c.micOn === false); };
+  $('callCam').onclick = function (e) {
+    e.stopPropagation();
+    var c = S.call;
+    if (!c) return;
+    if (c.cam) stopCam(); else startCam();
+  };
+  $('callTabs').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-mode]') : null;
+    if (b) setCallMode(b.dataset.mode);
+  });
   $('callFull').onclick = function (e) { e.stopPropagation(); toggleFullVideo(); };
   $('callVideo').addEventListener('dblclick', toggleFullVideo);
   $('callMin').onclick = function (e) {
