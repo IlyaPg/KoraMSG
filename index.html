@@ -121,7 +121,7 @@
   .call-tabs button{border:0; background:none; color:#c9d2e2; font-size:13px; padding:7px 18px;
     border-radius:18px; cursor:pointer}
   .call-tabs button.on{background:var(--accent); color:#fff}
-  .call-overlay.mini .call-tabs,.call-overlay.sharing .call-tabs{display:none}
+  .call-overlay.mini .call-tabs{display:none}
   .call-net span{white-space:nowrap}
   .call-net .ok{color:#34d399}
   .call-net .mid{color:#fbbf24}
@@ -346,6 +346,8 @@
     border:1px solid rgba(255,255,255,.18);object-fit:contain}
   /* режим показа экрана: большое видео по центру, управление справа */
   .call-overlay.sharing{padding:12px}
+  .call-overlay.sharing .call-tabs{position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:2;
+    margin:0; background:rgba(8,10,14,.66); backdrop-filter:blur(6px)}
   .call-overlay.sharing .call-body{flex-direction:row;align-items:stretch;gap:14px;height:100%}
   .call-overlay.sharing .call-left{flex:1 1 auto;height:100%;gap:8px}
   .call-overlay.sharing #callVideo{flex:1 1 auto;min-height:0;min-width:0;width:100%;max-width:100%;max-height:none;border-radius:10px}
@@ -2498,10 +2500,15 @@ safe-buffer/index.js:
     var v = $('callVideo');
     if (!v) return;
     try { v.srcObject = new MediaStream([track]); } catch (e) { v.srcObject = ev.streams[0]; }
-    v.classList.remove('hidden');
-    setSharing(true);
-    track.onended = track.onmute = function () { v.classList.add('hidden'); setSharing(false); };
-    track.onunmute = function () { v.classList.remove('hidden'); setSharing(true); };
+    /* до первого кадра дорожка «muted» — держим аватар, а не чёрный прямоугольник */
+    function apply() {
+      var on = !track.muted && track.readyState === 'live';
+      v.classList.toggle('hidden', !on);
+      setSharing(on);
+    }
+    apply();
+    track.onmute = track.onended = apply;
+    track.onunmute = apply;
   }
 
   function fillAvSmall(node, chat) {
