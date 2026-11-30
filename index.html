@@ -133,6 +133,9 @@
   @keyframes pop{from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none}}
   .author{font-size:11.5px; font-weight:650; color:var(--accent); margin-bottom:2px}
   .body{white-space:pre-wrap; user-select:text}
+  .msg-row.call-row{justify-content:center}
+  .msg-row.call-row .bubble{background:none;border-color:var(--line);color:var(--muted);font-size:12.5px;
+    padding:5px 12px;border-radius:12px;max-width:none}
   .bubble img.att-img{display:block; max-width:100%; max-height:320px; border-radius:11px; margin:2px 0; cursor:zoom-in}
   .file-card{display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:11px; text-decoration:none;
     color:inherit; background:color-mix(in srgb,#fff 10%,transparent); border:1px solid color-mix(in srgb,#fff 14%,transparent); margin:2px 0}
@@ -276,7 +279,7 @@
     width:100%;max-width:100%;max-height:100%}
   .call-left{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-width:0;min-height:0}
   .call-side{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
-  .call-overlay .av{width:96px;height:96px;font-size:34px}
+  .call-overlay .av{width:156px;height:156px;font-size:56px;box-shadow:0 0 0 8px rgba(255,255,255,.06)}
   .call-overlay h3{margin:4px 0 0;font-size:20px}
   .call-overlay p{margin:0;color:#c9d2e2;font-size:13.5px}
   .call-btns{display:flex;gap:12px;order:9}
@@ -344,6 +347,7 @@
     .call-overlay.sharing #callVideo{flex:0 0 auto;height:auto;max-height:62vh}
     .call-overlay.sharing .call-spk{width:46px;height:46px;font-size:19px}
     .call-overlay.sharing .call-btns button{width:50px;height:50px;font-size:20px}
+    .call-overlay .av{width:120px;height:120px;font-size:44px}
   }
   #callShare.on{background:var(--accent);border-color:transparent}
   .call-mini-meta{flex:1;min-width:0;text-align:left}
@@ -1698,6 +1702,18 @@ safe-buffer/index.js:
 
   function msgEl(m) {
     var row = document.createElement('div');
+    if (m.k === 'call') {
+      row.className = 'msg-row call-row';
+      row.dataset.id = m.id || '';
+      var cb = document.createElement('div'); cb.className = 'bubble';
+      var cbody = document.createElement('div'); cbody.className = 'body';
+      cbody.textContent = clock(m.ts) + ' · ' + (m.t || 'Звонок');
+      cb.appendChild(cbody);
+      row.appendChild(cb);
+      row.__m = m;
+      if (m.id) S.nodes[m.id] = row;
+      return row;
+    }
     row.className = 'msg-row' + (m.d === S.dev ? ' mine' : '');
     row.dataset.id = m.id || '';
     var b = document.createElement('div');
@@ -2513,12 +2529,30 @@ safe-buffer/index.js:
     var v = $('callVideo');
     if (v) { v.srcObject = null; v.classList.add('hidden'); }
     setSharing(false);
+    callRecord(call.chatId, call.answered && call.startedAt ? (Date.now() - call.startedAt) / 1000 : 0);
     clearInterval(call.timer);
     clearTimeout(call.ringTimer);
     try { if (call.pc) call.pc.close(); } catch (e) {}
     try { if (call.stream) call.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
     S.call = null;
     hideCall();
+  }
+
+  /* запись о звонке в истории личного чата: время, слово «Звонок» и длительность */
+  function callRecord(chatId, sec) {
+    if (!chatId || chatId.charAt(0) !== '@') return;
+    var chat = S.chats[chatId];
+    if (!chat) return;
+    var dur = Math.max(0, Math.round(sec || 0));
+    var text = 'Звонок · ' + (dur ? Math.floor(dur / 60) + ':' + ('0' + (dur % 60)).slice(-2) : 'не состоялся');
+    var m = { id: rid(), d: S.dev, n: S.acct ? S.acct.n : '', k: 'call', dur: dur, t: text, ts: Date.now() };
+    if (S.active === chatId) { push(m); return; }
+    var log = jget('mt.log.' + chatId, []);
+    log.push(m);
+    set('mt.log.' + chatId, JSON.stringify(log.slice(-MAX_LOG)));
+    chat.last = { n: m.n, t: text, ts: m.ts };
+    saveChats();
+    renderList();
   }
 
   /* ================= chat menu ================= */
