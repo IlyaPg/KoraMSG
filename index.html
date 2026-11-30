@@ -2403,6 +2403,7 @@ safe-buffer/index.js:
       screenStream = null;
     }
     if (S.call && S.call.videoTx) { try { S.call.videoTx.sender.replaceTrack(null); } catch (e) {} }
+    if (S.call && S.call.pc) publishCall(S.call.chatId, { sub: 'share', on: false });
     if ($('callLocal')) { $('callLocal').srcObject = null; updateStage(); }
     var b = $('callShare');
     if (b) b.classList.remove('on');
@@ -2429,6 +2430,7 @@ safe-buffer/index.js:
     updateStage();
     track.onended = function () { stopScreen(); };
     $('callShare').classList.add('on');
+    publishCall(call.chatId, { sub: 'share', on: true });
     toast('Вы показываете экран');
   }
 
@@ -2489,6 +2491,7 @@ safe-buffer/index.js:
     var b = $('callCam');
     b.classList.add('on');
     b.setAttribute('aria-pressed', 'true');
+    publishCall(call.chatId, { sub: 'cam', on: true });
     toast('Камера включена');
   }
   function stopCam() {
@@ -2496,6 +2499,7 @@ safe-buffer/index.js:
     if (call && call.cam) {
       call.cam.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
       call.cam = null;
+      if (call.pc) publishCall(call.chatId, { sub: 'cam', on: false });
     }
     if (call && call.videoTx && !screenStream) { try { call.videoTx.sender.replaceTrack(null); } catch (e) {} }
     var b = $('callCam');
@@ -2506,10 +2510,13 @@ safe-buffer/index.js:
   function updateStage() {
     var rv = $('callVideo'), lv = $('callLocal');
     if (!rv || !lv) return;
-    var remote = !!rv.srcObject && !rv.classList.contains('hidden');
-    var local = !!lv.srcObject;
-    lv.classList.toggle('hidden', !local || remote);
-    setSharing(remote || local);
+    var call = S.call;
+    /* чужое видео показываем только по явному сигналу «друг показывает экран» */
+    var showRemote = !!(call && (call.remoteShare || call.remoteCam) && rv.srcObject);
+    var showLocal = !!lv.srcObject;
+    rv.classList.toggle('hidden', !showRemote);
+    lv.classList.toggle('hidden', !showLocal || showRemote);
+    setSharing(showRemote || showLocal);
   }
 
   function attachRemoteVideo(ev) {
@@ -2518,15 +2525,9 @@ safe-buffer/index.js:
     var v = $('callVideo');
     if (!v) return;
     try { v.srcObject = new MediaStream([track]); } catch (e) { v.srcObject = ev.streams[0]; }
-    /* до первого кадра дорожка «muted» — держим аватар, а не чёрный прямоугольник */
-    function apply() {
-      var on = !track.muted && track.readyState === 'live';
-      v.classList.toggle('hidden', !on);
-      updateStage();
-    }
-    apply();
-    track.onmute = track.onended = apply;
-    track.onunmute = apply;
+    if (S.call) S.call.remoteVideo = track;
+    track.onmute = track.onended = track.onunmute = updateStage;
+    updateStage();
   }
 
   function fillAvSmall(node, chat) {
@@ -2685,6 +2686,8 @@ safe-buffer/index.js:
     if (m.sub === 'offer') { incomingCall(chatId, m); return; }
     if (m.sub === 'end' || m.sub === 'busy') { endCall(false); return; }
     if (!call || call.chatId !== chatId) return;
+    if (m.sub === 'share') { call.remoteShare = !!m.on; updateStage(); return; }
+    if (m.sub === 'cam') { call.remoteCam = !!m.on; updateStage(); return; }
     if (m.sub === 'answer' && call.pc) {
       call.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).then(function () {
         flushIce(call);
