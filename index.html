@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kora</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#0b0d12">
 <style>
   :root{
     --bg:#0b0d12; --bg2:#16233b; --panel:#12161f; --panel2:#1a2030; --line:#222a3a;
@@ -126,6 +128,19 @@
   .call-net .ok{color:#34d399}
   .call-net .mid{color:#fbbf24}
   .call-net .bad{color:#f87171}
+  .typing{color:var(--accent) !important; font-style:italic}
+  .pin-mark{margin-left:auto; font-size:11px; opacity:.75}
+  #toBottom{position:fixed; right:18px; bottom:92px; z-index:60; width:44px; height:44px; border-radius:50%;
+    border:1px solid var(--line); background:var(--panel); color:var(--text); cursor:pointer; font-size:16px; box-shadow:0 8px 24px rgba(0,0,0,.45)}
+  #toBottom b{font-size:11px; color:var(--accent)}
+  .new-divider{display:flex; align-items:center; gap:8px; color:var(--accent); font-size:11.5px; margin:6px 0}
+  .new-divider:before,.new-divider:after{content:''; flex:1; height:1px; background:color-mix(in srgb,var(--accent) 40%,transparent)}
+  #pinBar{display:flex; align-items:center; gap:8px; padding:5px 12px; border-bottom:1px solid var(--line);
+    background:color-mix(in srgb,var(--accent) 10%,var(--panel)); font-size:12px; color:var(--text)}
+  #pinBar span{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer}
+  #pinBar button{border:0; background:none; color:var(--muted); cursor:pointer; font-size:14px}
+  .mention{color:var(--accent); font-weight:650; background:color-mix(in srgb,var(--accent) 16%,transparent); border-radius:5px; padding:0 3px}
+  .bubble .mention{color:#fff; background:rgba(255,255,255,.22)}
 
   #messages{
     flex:1; overflow-y:auto; padding:16px 14px 10px; display:flex; flex-direction:column; gap:6px;
@@ -145,6 +160,23 @@
   @keyframes pop{from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none}}
   .author{font-size:11.5px; font-weight:650; color:var(--accent); margin-bottom:2px}
   .body{white-space:pre-wrap; user-select:text}
+  .quote{display:flex; gap:6px; flex-direction:column; padding:4px 8px; margin:0 0 5px; border-radius:8px;
+    border-left:3px solid var(--accent); background:rgba(255,255,255,.07); font-size:12px; cursor:pointer; max-width:100%}
+  .quote b{color:var(--accent); font-size:11.5px}
+  .quote span{color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .fw-note{font-size:11px; opacity:.75; font-style:italic; margin-bottom:3px}
+  .ed-note{font-size:10.5px; opacity:.7; margin-left:5px}
+  #replyBar{display:flex; align-items:center; gap:10px; padding:6px 12px; border-top:1px solid var(--line); background:var(--panel)}
+  #replyBar .rb-txt{flex:1; min-width:0; display:flex; flex-direction:column; gap:1px}
+  #replyBar .rb-who{font-size:12px; color:var(--accent); font-weight:600}
+  #replyBar .rb-msg{font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #replyBar button{border:0; background:none; color:var(--muted); font-size:16px; cursor:pointer; padding:4px 6px}
+  .msg-row.flash .bubble{animation:flash 1.2s ease-out}
+  @keyframes flash{0%{box-shadow:0 0 0 2px var(--accent)} 100%{box-shadow:none}}
+  .sr-list{max-height:46vh; overflow:auto; display:flex; flex-direction:column; gap:4px; margin-top:8px}
+  .sr-item{text-align:left; padding:7px 10px; border-radius:10px; border:1px solid var(--line); background:var(--panel2);
+    color:var(--text); cursor:pointer; font-size:13px}
+  .sr-item i{display:block; font-size:11px; color:var(--muted); font-style:normal; margin-top:2px}
   .msg-row.call-row{justify-content:center}
   .msg-row.call-row .bubble{background:none;border-color:var(--line);color:var(--muted);font-size:12.5px;
     padding:5px 12px;border-radius:12px;max-width:none}
@@ -431,10 +463,15 @@
           <b id="chatTitle">—</b>
           <span id="chatSub">—</span>
         </div>
+        <button class="ibtn" id="searchBtn" title="Поиск в чате" aria-label="Поиск в чате">🔍</button>
         <button class="ibtn" id="callBtn" title="Позвонить" aria-label="Позвонить">📞</button>
         <button class="ibtn" id="chatMenuBtn" title="Ещё" aria-label="Ещё">⋯</button>
       </div>
-      <div id="messages"></div>
+      <div id="pinBar" class="hidden"><span id="pinText"></span><button type="button" id="pinClose" aria-label="Открепить">✕</button></div>`r`n      <div id="messages"></div>`r`n      <button id="toBottom" class="hidden" aria-label="Вниз">↓ <b id="toBottomN"></b></button>
+      <div id="replyBar" class="hidden">
+        <div class="rb-txt"><div class="rb-who" id="replyWho"></div><div class="rb-msg" id="replyText"></div></div>
+        <button type="button" id="replyCancel" aria-label="Отменить ответ">✕</button>
+      </div>
       <form id="composer">
         <button type="button" class="attach" id="attachBtn" title="Прикрепить" aria-label="Прикрепить файл">📎</button>
         <input type="file" id="fileInput" class="hidden" multiple aria-label="Прикрепляемый файл">
@@ -559,6 +596,7 @@
       <button type="button" class="call-spk hidden" id="callFull" aria-label="На весь экран">⛶</button>
       <button type="button" class="call-spk hidden" id="callSpeaker" aria-label="Громкая связь" aria-pressed="false">🔊</button>
       <button type="button" class="call-spk hidden" id="callShare" aria-label="Показать экран" aria-pressed="false">🖥</button>
+      <button type="button" class="call-spk hidden" id="callShareSound" aria-label="Показать экран со звуком" aria-pressed="false">🔊</button>
       <button type="button" class="call-spk hidden" id="callMin" aria-label="Свернуть звонок">▾</button>
     </div>
   </div>
@@ -765,6 +803,90 @@ safe-buffer/index.js:
   /* ================= chats model ================= */
   function chatKey(chat) { return chat.kind === 'dm' ? '@' + chat.peer : chat.code; }
   function pairKey(peer) { return [S.acct.h, peer].sort().join('__'); }
+  /* ---------- шифрование переписки (AES-GCM) ---------- */
+  var encKeys = {}, encQueue = Promise.resolve();
+  function chatSecret(chat) {
+    return chat.kind === 'dm'
+      ? 'kora-dm:' + [S.acct.h, chat.peer].sort().join('|')
+      : 'kora-g:' + String(chat.code || '').toUpperCase();
+  }
+  function legacyKey(chat) {
+    var sec = chatSecret(chat);
+    if (encKeys[sec]) return encKeys[sec];
+    var p = crypto.subtle.digest('SHA-256', new TextEncoder().encode(sec)).then(function (raw) {
+      return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    });
+    encKeys[sec] = p;
+    return p;
+  }
+  function b64enc(buf) { var b = new Uint8Array(buf), s = ''; for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+  function b64dec(str) { var s = atob(str), b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+  /* ---------- обмен ключами ECDH (личные чаты) ---------- */
+  var ecdhKeys = {};
+  function ecdhId(chat) { return chat.kind === 'dm' ? 'dm@' + chat.peer : 'room:' + chat.code; }
+  function getEcdh(chat) { return jget('mt.ecdh.' + ecdhId(chat), null); }
+  function saveEcdh(chat, st) { set('mt.ecdh.' + ecdhId(chat), JSON.stringify(st)); }
+  function myPub(chat) {
+    var st = getEcdh(chat);
+    if (st && st.priv && st.pub) return Promise.resolve(st.pub);
+    return crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']).then(function (kp) {
+      return Promise.all([crypto.subtle.exportKey('jwk', kp.privateKey), crypto.subtle.exportKey('jwk', kp.publicKey)]).then(function (ks) {
+        var cur = getEcdh(chat) || { peers: {} };
+        cur.priv = ks[0]; cur.pub = ks[1]; cur.peers = cur.peers || {};
+        saveEcdh(chat, cur);
+        return cur.pub;
+      });
+    });
+  }
+  function peerPub(chat) {
+    var st = getEcdh(chat);
+    if (!st || !st.peers || chat.kind !== 'dm') return null;
+    return st.peers[chat.peer] || null;
+  }
+  function sharedKey(chat) {
+    var id = ecdhId(chat);
+    if (ecdhKeys[id]) return Promise.resolve(ecdhKeys[id]);
+    var st = getEcdh(chat), pp = peerPub(chat);
+    if (!st || !st.priv || !pp) return Promise.resolve(null);
+    return crypto.subtle.importKey('jwk', st.priv, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']).then(function (priv) {
+      return crypto.subtle.importKey('jwk', pp, { name: 'ECDH', namedCurve: 'P-256' }, false, []).then(function (pub) {
+        return crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, priv, 256);
+      });
+    }).then(function (bits) {
+      return crypto.subtle.importKey('raw', bits, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    }).then(function (k) { ecdhKeys[id] = k; return k; }).catch(function () { return null; });
+  }
+  function chatKey(chat) {
+    if (chat.kind !== 'dm') return legacyKey(chat);
+    return sharedKey(chat).then(function (k) { return k || legacyKey(chat); });
+  }
+  function decryptWith(key, m) {
+    if (!key) return Promise.resolve(null);
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64dec(m.iv) }, key, b64dec(m.ct))
+      .then(function (buf) { return JSON.parse(new TextDecoder().decode(buf)); }).catch(function () { return null; });
+  }
+  function decryptEnvelope(chat, m) {
+    var legacy = legacyKey(chat);
+    if (chat.kind !== 'dm') return legacy.then(function (k) { return decryptWith(k, m); });
+    return sharedKey(chat).then(function (k) {
+      return decryptWith(k, m).then(function (r) { return r ? r : legacy.then(function (lk) { return decryptWith(lk, m); }); });
+    }).catch(function () { return legacy.then(function (k) { return decryptWith(k, m); }); });
+  }
+  /* шифруем по очереди, чтобы куски файлов не обгоняли друг друга */
+  function publishMsg(chat, obj) {
+    if (!chat || chat.kind === 'self') return;
+    if (!S.client || !S.client.connected) return;
+    var topic = msgTopic(chat), json = JSON.stringify(obj);
+    encQueue = encQueue.then(function () {
+      return chatKey(chat).then(function (key) {
+        var iv = crypto.getRandomValues(new Uint8Array(12));
+        return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(json))
+          .then(function (ct) {
+            S.client.publish(topic, JSON.stringify({ k: 'enc', d: S.dev, iv: b64enc(iv), ct: b64enc(ct) }), { qos: 0 });
+          });
+      });
+    }).catch(function () { try { S.client.publish(topic, json, { qos: 0 }); } catch (e) {} });
+  }
   function msgTopic(chat) { return NS + (chat.kind === 'dm' ? 'd/' + pairKey(chat.peer) : 'r/' + chat.code); }
   function presTopic(chat) { return msgTopic(chat) + '/presence/' + S.dev; }
   function chatById(id) { return S.chats[id] || null; }
@@ -836,6 +958,7 @@ safe-buffer/index.js:
   }
 
   function chatTitle(chat) {
+    if (chat.kind === 'self') return 'Избранное';
     if (chat.kind === 'dm') {
       var p = S.profiles[chat.peer];
       return chat.title || (p && p.n) || '@' + chat.peer;
@@ -846,6 +969,7 @@ safe-buffer/index.js:
     var d = document.createElement('div');
     d.className = 'av';
     if (size) { d.style.width = size + 'px'; d.style.height = size + 'px'; }
+    if (chat.kind === 'self') { d.textContent = '⭐'; return d; }
     if (chat.kind === 'dm') {
       var p = S.profiles[chat.peer];
       if (p && p.av) {
@@ -1359,7 +1483,18 @@ safe-buffer/index.js:
     }).catch(function (e) { toast('Не удалось сохранить аккаунт: ' + e.message); });
   }
   /* ================= chat list ================= */
+  function ensureFav() {
+    if (!S.acct) return;
+    var c = S.chats.me;
+    if (!c) { S.chats.me = { kind: 'self', title: 'Избранное', unread: 0, pinned: true, last: null }; saveChats(); return; }
+    var ch = false;
+    if (c.kind !== 'self') { c.kind = 'self'; ch = true; }
+    if (!c.pinned) { c.pinned = true; ch = true; }
+    if (ch) saveChats();
+  }
+
   function renderList() {
+    ensureFav();
     updateTitle();
     el.list.innerHTML = '';
     var ids = Object.keys(S.chats);
@@ -1393,7 +1528,11 @@ safe-buffer/index.js:
         head.appendChild(nm); head.appendChild(del);
         el.list.appendChild(head);
       }
-      b.chats.sort(function (x, y) { return (S.chats[y].last ? S.chats[y].last.ts : 0) - (S.chats[x].last ? S.chats[x].last.ts : 0); });
+      b.chats.sort(function (x, y) {
+        var px = S.chats[x].pinned ? 1 : 0, py = S.chats[y].pinned ? 1 : 0;
+        if (px !== py) return py - px;
+        return (S.chats[y].last ? S.chats[y].last.ts : 0) - (S.chats[x].last ? S.chats[x].last.ts : 0);
+      });
       b.chats.forEach(function (id) { el.list.appendChild(chatRow(id)); });
     });
   }
@@ -1423,19 +1562,67 @@ safe-buffer/index.js:
     prev.textContent = c.last ? (c.kind === 'dm' ? '' : (c.last.n ? c.last.n + ': ' : '')) + c.last.t : 'нет сообщений';
     main.appendChild(top); main.appendChild(prev);
     row.appendChild(main);
+    if (c.pinned) { var pin = document.createElement('span'); pin.className = 'pin-mark'; pin.textContent = '📌'; row.appendChild(pin); }
 
     if (c.unread) { var bd = document.createElement('div'); bd.className = 'badge'; bd.textContent = c.unread > 99 ? '99+' : c.unread; row.appendChild(bd); }
     return row;
   }
 
   /* ================= search ================= */
+  /* адаптивный поиск: люди и комнаты по мере ввода */
+  var srTimer = 0;
+  $('search').addEventListener('input', function () {
+    var raw = $('search').value.trim().replace(/^[@#]/, '');
+    clearTimeout(srTimer);
+    if (raw.length < 2) { $('searchResult').innerHTML = ''; return; }
+    srTimer = setTimeout(function () { liveSearch(raw); }, 350);
+  });
+
+  function liveSearch(raw) {
+    var sr = $('searchResult');
+    sr.innerHTML = '';
+    liveChatMatches(raw, sr);
+    if (/^[A-Z0-9_-]{4,24}$/.test(raw) && !/[a-z]/.test(raw)) { findGroup(raw, true); return; }
+    var slug = slugOf(raw);
+    if (slug) findGroup(slug);
+    var h = norm(raw);
+    if (h.length >= 3) findPerson(h);
+  }
+
+  function liveChatMatches(raw, sr) {
+    var q = raw.toLowerCase();
+    var hits = Object.keys(S.chats).filter(function (id) {
+      var c = S.chats[id];
+      return chatTitle(c).toLowerCase().indexOf(q) >= 0 || (c.kind === 'dm' && c.peer.indexOf(q) === 0);
+    }).slice(0, 5);
+    if (!hits.length) return;
+    var head = document.createElement('div'); head.className = 'media-empty'; head.textContent = 'Ваши чаты';
+    sr.appendChild(head);
+    hits.forEach(function (id) {
+      var c = S.chats[id];
+      var card = document.createElement('div'); card.className = 'result-card';
+      var txt = document.createElement('div'); txt.className = 'txt';
+      var b = document.createElement('b'); b.textContent = chatTitle(c);
+      var sp = document.createElement('span'); sp.textContent = c.kind === 'dm' ? '@' + c.peer : (c.kind === 'self' ? 'только вы' : 'группа ' + c.code);
+      txt.appendChild(b); txt.appendChild(sp);
+      card.appendChild(chatAvatar(c)); card.appendChild(txt);
+      card.style.cursor = 'pointer';
+      card.onclick = function () { $('searchResult').innerHTML = ''; $('search').value = ''; openChat(id); };
+      sr.appendChild(card);
+    });
+  }
   el.search.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     var raw = el.search.value.trim().replace(/^[@#]/, '');
     el.search.value = '';
     if (!raw) return;
-    if (/^[A-Z0-9_-]{4,24}$/.test(raw) && !/[a-z]/.test(raw)) { openRoomCode(raw); return; }
+    if (/^[A-Z0-9_-]{4,24}$/.test(raw) && !/[a-z]/.test(raw)) {
+      /* публичную группу ищем по коду; приватная не найдётся и войти можно только по коду-приглашению */
+      $('searchResult').innerHTML = '';
+      findGroup(raw, true);
+      return;
+    }
     var h = norm(raw);
     var slug = slugOf(raw);
     $('searchResult').innerHTML = '';
@@ -1445,9 +1632,9 @@ safe-buffer/index.js:
     findPerson(h);
   });
 
-  function findGroup(slug) {
-    if (!S.client || !S.client.connected) return;
-    var topic = NS + 'g/' + slug;
+  function findGroup(slug, byCode) {
+    if (!S.client || !S.client.connected) { if (byCode) openRoomCode(slug); return; }
+    var topic = byCode ? NS + 'g/code/' + slug : NS + 'g/' + slug;
     var slot = $('searchResult').querySelector('.group-slot');
     if (!slot) {
       slot = document.createElement('div');
@@ -1464,7 +1651,7 @@ safe-buffer/index.js:
       clearTimeout(timer);
       try { S.client.removeListener('message', onMsg); } catch (e) {}
       slot.innerHTML = '';
-      if (!g) return;
+      if (!g) { if (byCode) openRoomCode(slug); return; }
       var card = document.createElement('div');
       card.className = 'result-card';
       var av = document.createElement('div'); av.className = 'av'; av.textContent = '👥';
@@ -1644,18 +1831,37 @@ safe-buffer/index.js:
     });
     if (!S.log.length) sys(chat.kind === 'dm' ? 'Личный чат. Напишите первым.' : 'Группа создана. Код ' + chat.code + ' — передайте его другу.');
     scrollDown();
+    var seenAt = Number(get('mt.seen.' + id, '0')) || 0;
+    if (seenAt) {
+      var rws = el.msgs.querySelectorAll('.msg-row');
+      for (var ri = 0; ri < rws.length; ri++) {
+        var mm = rws[ri].__m;
+        if (mm && mm.ts > seenAt) {
+          var dv = document.createElement('div'); dv.className = 'new-divider'; dv.textContent = 'новые сообщения';
+          rws[ri].parentNode.insertBefore(dv, rws[ri]); break;
+        }
+      }
+    }
+    set('mt.seen.' + id, String(Date.now()));
+    renderPinBar();
     el.empty.classList.add('hidden');
     el.room.classList.remove('hidden');
     document.body.classList.add('chat-open');
     applyBg();
     S.lastReadSent = 0;
     publishRead();
+    el.input.value = get('mt.draft.' + id, '') || '';
+    autosize();
     if (innerWidth > 820) el.input.focus();
+    if (chat.kind === 'self') { updateSub(); return; }
 
     if (S.client && S.client.connected) {
       S.client.subscribe(msgTopic(chat), { qos: 0 });
       S.client.subscribe(msgTopic(chat) + '/presence/+', { qos: 0 });
       mapTopic(chat);
+      if (chat.kind === 'dm') myPub(chat).then(function (p) {
+        if (S.client && S.client.connected) S.client.publish(msgTopic(chat), JSON.stringify({ k: 'pk', h: S.acct.h, d: S.dev, pub: p }), { qos: 0 });
+      });
       publishPresence();
     }
     if (chat.kind === 'room') {
@@ -1684,6 +1890,13 @@ safe-buffer/index.js:
   function updateSub() {
     var chat = activeChat();
     if (!chat) return;
+    var act = S.acts && S.acts[S.active];
+    if (act && Date.now() - act.ts < 5000) {
+      var who = act.n || 'Собеседник';
+      el.chatSub.textContent = who + ' ' + (act.a === 'rec' ? 'записывает голосовое…' : act.a === 'listen' ? 'слушает голосовое…' : 'печатает…');
+      el.chatSub.className = 'typing';
+      return;
+    }
     var pres = presenceFor(S.active);
     var now = Date.now();
     var handles = Object.keys(pres);
@@ -1759,7 +1972,7 @@ safe-buffer/index.js:
     S.lastReadSent = now;
     chatReads(S.active)[S.acct.h] = now;
     saveReads();
-    S.client.publish(msgTopic(chat), JSON.stringify({ k: 'read', h: S.acct.h, d: S.dev, ts: now }), { qos: 0 });
+    publishMsg(chat, { k: 'read', h: S.acct.h, d: S.dev, ts: now });
   }
   function saveReads() { set('mt.reads', JSON.stringify(S.reads)); }
   function refreshTicks() {
@@ -1792,6 +2005,7 @@ safe-buffer/index.js:
     } else if ((m.type || '').indexOf('audio/') === 0 && m.url) {
       var au = document.createElement('audio');
       au.controls = true; au.src = m.url; au.preload = 'metadata';
+      au.addEventListener('play', function () { publishAct('listen'); });
       wrap.appendChild(au);
     } else if (m.url) {
       var l = document.createElement('a'); l.className = 'file-card'; l.href = m.url; l.download = m.name || 'file';
@@ -1866,10 +2080,34 @@ safe-buffer/index.js:
       a.textContent = m.n || 'Гость';
       b.appendChild(a);
     }
+    if (m.fw) { var fwn = document.createElement('div'); fwn.className = 'fw-note'; fwn.textContent = 'Переслано'; b.appendChild(fwn); }
+    if (m.rp) {
+      var q = document.createElement('div'); q.className = 'quote';
+      var qn = document.createElement('b'); qn.textContent = m.rp.n || '';
+      var qt = document.createElement('span'); qt.textContent = m.rp.t || '';
+      q.appendChild(qn); q.appendChild(qt);
+      q.onclick = function (ev) { ev.stopPropagation(); jumpToMessage(m.rp.id); };
+      b.appendChild(q);
+    }
     if (m.k === 'f') b.appendChild(fileBody(m));
     else {
-      var body = document.createElement('div'); body.className = 'body'; body.textContent = m.t;
+      var body = document.createElement('div'); body.className = 'body';
+      if (m.mn && m.mn.length && m.t) {
+        var re = /@([a-z0-9_]{3,20})/gi, last = 0, mt2;
+        while ((mt2 = re.exec(m.t))) {
+          if (mt2.index > last) body.appendChild(document.createTextNode(m.t.slice(last, mt2.index)));
+          var msp = document.createElement('span'); msp.className = 'mention'; msp.textContent = mt2[0];
+          body.appendChild(msp);
+          last = mt2.index + mt2[0].length;
+        }
+        if (last < m.t.length) body.appendChild(document.createTextNode(m.t.slice(last)));
+      } else body.textContent = m.t;
       b.appendChild(body);
+    }
+    if (m.ed) {
+      var edn = document.createElement('span'); edn.className = 'ed-note'; edn.textContent = 'изменено';
+      edn.title = clock(m.ed);
+      b.appendChild(edn);
     }
     var st = document.createElement('div'); st.className = 'stamp'; st.textContent = clock(m.ts);
     if (m.d === S.dev && m.id) {
@@ -1886,12 +2124,40 @@ safe-buffer/index.js:
     return row;
   }
 
+  function renderPinBar() {
+    var chat = activeChat(), bar = $('pinBar');
+    if (!bar) return;
+    var p = chat && chat.pinMsg;
+    if (!p) { bar.classList.add('hidden'); return; }
+    bar.classList.remove('hidden');
+    var tx = $('pinText');
+    tx.textContent = '📌 ' + (p.n ? p.n + ': ' : '') + (p.t || 'сообщение');
+    tx.onclick = function () { jumpToMessage(p.id); };
+  }
+  function setPinMsg(m, on) {
+    var chat = activeChat();
+    if (!chat) return;
+    chat.pinMsg = on && m ? { id: m.id, n: m.d === S.dev ? 'Вы' : (m.n || 'Гость'), t: m.k === 'f' ? '📎 ' + (m.name || 'файл') : (m.t || ''), ts: Date.now() } : null;
+    saveChats();
+    renderPinBar();
+    if (chat.kind !== 'self') publishMsg(chat, { k: 'pin', on: !!chat.pinMsg, id: chat.pinMsg ? chat.pinMsg.id : '', n: chat.pinMsg ? chat.pinMsg.n : '', t: chat.pinMsg ? chat.pinMsg.t : '', d: S.dev, h: S.acct.h, ts: Date.now() });
+  }
+
+  function jumpToMessage(id) {
+    var node = S.nodes[id];
+    if (!node) { toast('Сообщение не найдено'); return; }
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    node.classList.add('flash');
+    setTimeout(function () { node.classList.remove('flash'); }, 1300);
+  }
+
   function push(m) {
     var hint = el.msgs.querySelector('.sys');
     if (hint) hint.remove();
     var stick = atBottom() || m.d === S.dev;
     el.msgs.appendChild(msgEl(m));
     if (stick) scrollDown();
+    else { newCount++; var tb0 = $('toBottom'); if (tb0) { tb0.classList.remove('hidden'); var tn = $('toBottomN'); if (tn) tn.textContent = newCount > 99 ? '99+' : String(newCount); } }
     S.log.push(m);
     var c = activeChat();
     if (c) {
@@ -1913,7 +2179,7 @@ safe-buffer/index.js:
     applyReactionView(m);
     saveLog();
     if (S.client && S.client.connected) {
-      S.client.publish(msgTopic(activeChat()), JSON.stringify({ k:'react', id: m.id, e: emoji, h: S.acct.h, d: S.dev }), { qos: 0 });
+      publishMsg(activeChat(), { k:'react', id: m.id, e: emoji, h: S.acct.h, d: S.dev });
     }
   }
 
@@ -1952,7 +2218,7 @@ safe-buffer/index.js:
   function deleteOwnMessage(m) {
     removeMessage(m.id);
     if (S.client && S.client.connected) {
-      S.client.publish(msgTopic(activeChat()), JSON.stringify({ k:'unmsg', id: m.id, d: S.dev, h: S.acct.h }), { qos: 0 });
+      publishMsg(activeChat(), { k:'unmsg', id: m.id, d: S.dev, h: S.acct.h });
     }
   }
 
@@ -2002,6 +2268,10 @@ safe-buffer/index.js:
     }
     var chat = activeChat();
     var admin = chat && chat.kind === 'room' && isAdmin(chat);
+    if (m.k !== 'call') act('Ответить', '', function () { setReply(m); });
+    if (m.k === 't' || m.k === 'f') act(chat && chat.pinMsg && chat.pinMsg.id === m.id ? 'Открепить сообщение' : 'Закрепить сообщение', '', function () { setPinMsg(m, !(chat && chat.pinMsg && chat.pinMsg.id === m.id)); });
+    if (m.k === 't' || m.k === 'f') act('Переслать', '', function () { forwardMessage(m); });
+    if (m.d === S.dev && m.k === 't') act('Изменить', '', function () { editMessage(m); });
     if (m.d === S.dev) {
       act('Удалить у всех', 'danger', function () { deleteOwnMessage(m); });
       act('Удалить только у меня', '', function () { hideMessage(m); });
@@ -2035,7 +2305,7 @@ safe-buffer/index.js:
   function deleteOtherForAll(m) {
     removeMessage(m.id);
     if (S.client && S.client.connected) {
-      S.client.publish(msgTopic(activeChat()), JSON.stringify({ k: 'unmsg', id: m.id, d: S.dev, h: S.acct.h, by: 'admin' }), { qos: 0 });
+      publishMsg(activeChat(), { k: 'unmsg', id: m.id, d: S.dev, h: S.acct.h, by: 'admin' });
     }
   }
 
@@ -2086,10 +2356,10 @@ safe-buffer/index.js:
     push(m);
     var b64 = url.slice(url.indexOf(',') + 1);
     var topic = msgTopic(chat);
-    S.client.publish(topic, JSON.stringify({ k:'f', id: m.id, d: S.dev, h: S.acct.h, n: S.acct.n,
-      name: m.name, type: mime, size: m.size, len: b64.length, ts: m.ts }), { qos: 0 });
+    publishMsg(chat, { k:'f', id: m.id, d: S.dev, h: S.acct.h, n: S.acct.n,
+      name: m.name, type: mime, size: m.size, len: b64.length, ts: m.ts });
     for (var i = 0; i < b64.length; i += CHUNK) {
-      S.client.publish(topic, JSON.stringify({ k:'c', id: m.id, d: S.dev, o: i, d: b64.substr(i, CHUNK) }), { qos: 0 });
+      publishMsg(chat, { k:'c', id: m.id, d: S.dev, o: i, d: b64.substr(i, CHUNK) });
       if (i % (CHUNK * 10) === 0) await sleep(20);
     }
   }
@@ -2152,18 +2422,156 @@ safe-buffer/index.js:
   }
 
   /* ================= sending text ================= */
+  var replyToMsg = null;
+  function setReply(m) {
+    replyToMsg = m;
+    $('replyBar').classList.remove('hidden');
+    $('replyWho').textContent = m.d === S.dev ? 'Вы' : (m.n || 'Гость');
+    $('replyText').textContent = m.k === 'f' ? '📎 ' + (m.name || 'файл') : (m.t || '');
+    if (el.input) el.input.focus();
+  }
+  function clearReply() { replyToMsg = null; $('replyBar').classList.add('hidden'); }
+
+  function saveDraft() {
+    if (!S.active) return;
+    var v = el.input.value;
+    if (v) set('mt.draft.' + S.active, v);
+    else { try { localStorage.removeItem('mt.draft.' + S.active); } catch (e) {} }
+  }
+  function clearDraft() {
+    if (!S.active) return;
+    try { localStorage.removeItem('mt.draft.' + S.active); } catch (e) {} }
+
   function sendText() {
     var text = el.input.value.replace(/\s+$/, '');
     var chat = activeChat();
     if (!text || !chat) return;
     var m = { k:'t', id: rid(), d: S.dev, h: S.acct.h, n: S.acct.n, t: text, ts: Date.now() };
+    var mn = (text.match(/@([a-z0-9_]{3,20})/gi) || []).map(function (x) { return x.slice(1).toLowerCase(); });
+    if (mn.length) m.mn = mn.filter(function (x, i) { return mn.indexOf(x) === i; });
+    if (replyToMsg) {
+      m.rp = { id: replyToMsg.id, n: replyToMsg.d === S.dev ? 'Вы' : (replyToMsg.n || 'Гость'),
+               t: replyToMsg.k === 'f' ? '📎 ' + (replyToMsg.name || 'файл') : (replyToMsg.t || '') };
+    }
     el.input.value = '';
     autosize();
+    clearDraft();
+    clearReply();
     push(m);
     if (S.client && S.client.connected) {
-      S.client.publish(msgTopic(chat), JSON.stringify(m), { qos: 0 });
+      publishMsg(chat, m);
       enqueueMessage(m, chat);
     } else toast('Нет связи — сообщение осталось только у вас');
+  }
+
+  /* «печатает…», «записывает…», «слушает голосовое…» */
+  var actSentAt = 0;
+  function publishAct(a) {
+    var chat = activeChat();
+    if (!chat || !S.client || !S.client.connected || !S.acct) return;
+    var now = Date.now();
+    if (a === 'type' && now - actSentAt < 2500) return;
+    actSentAt = now;
+    publishMsg(chat, { k: 'act', a: a, n: S.acct.n, h: S.acct.h, d: S.dev, ts: now });
+  }
+
+  function relog(id, patch) {
+    var m = S.log.filter(function (x) { return x.id === id; })[0];
+    if (!m) return;
+    Object.keys(patch).forEach(function (k) { m[k] = patch[k]; });
+    var node = S.nodes[id];
+    if (node) { var fresh = msgEl(m); if (node.parentNode) node.parentNode.replaceChild(fresh, node); }
+    saveLog();
+  }
+
+  function editMessage(m) {
+    var body = document.createElement('div');
+    var inp = field(m.t || '', 'Текст сообщения'); inp.id = 'editMsgInput';
+    body.appendChild(inp);
+    showDialog({
+      title: 'Изменить сообщение', body: body,
+      actions: [
+        { label: 'Отмена' },
+        { label: 'Сохранить', kind: 'primary', onClick: function (c) {
+            var t = inp.value.replace(/\s+$/, '');
+            if (!t) { toast('Текст пустой'); return; }
+            var chat = activeChat();
+            c();
+            relog(m.id, { t: t, ed: Date.now() });
+            if (chat && S.client && S.client.connected) {
+              publishMsg(chat, { k: 'edit', id: m.id, t: t, d: S.dev, ed: Date.now() });
+            }
+          } }
+      ]
+    });
+  }
+
+  function chatSearch() {
+    var chat = activeChat();
+    if (!chat) return;
+    var body = document.createElement('div');
+    var inp = field('', 'Поиск по сообщениям'); inp.id = 'srInput';
+    var list = document.createElement('div'); list.className = 'sr-list';
+    body.appendChild(inp); body.appendChild(list);
+    var dlg = showDialog({ title: 'Поиск в чате', body: body, actions: [{ label: 'Закрыть' }] });
+
+    function render() {
+      var q = inp.value.trim().toLowerCase();
+      list.innerHTML = '';
+      if (!q) return;
+      var hits = S.log.filter(function (m) {
+        if (m.k === 'call') return false;
+        return ((m.t || '') + ' ' + (m.name || '')).toLowerCase().indexOf(q) >= 0;
+      }).slice(-60).reverse();
+      if (!hits.length) {
+        var em = document.createElement('div'); em.className = 'media-empty';
+        em.textContent = 'Ничего не найдено'; list.appendChild(em); return;
+      }
+      hits.forEach(function (m) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'sr-item';
+        b.textContent = (m.d === S.dev ? 'Вы' : (m.n || 'Гость')) + ': ' + (m.k === 'f' ? '📎 ' + (m.name || 'файл') : (m.t || ''));
+        var i = document.createElement('i'); i.textContent = clock(m.ts); b.appendChild(i);
+        b.onclick = function () { dlg(); jumpToMessage(m.id); };
+        list.appendChild(b);
+      });
+    }
+    inp.addEventListener('input', render);
+  }
+
+  function forwardMessage(m) {
+    var list = Object.keys(S.chats).map(function (id) { return { id: id, chat: S.chats[id] }; });
+    if (!list.length) { toast('Нет чатов'); return; }
+    var body = document.createElement('div');
+    var box = document.createElement('div'); box.className = 'sr-list';
+    body.appendChild(box);
+    var dlg = showDialog({ title: 'Переслать в…', body: body, actions: [{ label: 'Отмена' }] });
+    list.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'sr-item';
+      b.textContent = chatTitle(it.chat);
+      b.onclick = function () {
+        dlg();
+        doForward(m, it.id);
+      };
+      box.appendChild(b);
+    });
+  }
+
+  function doForward(m, chatId) {
+    var chat = S.chats[chatId];
+    if (!chat || !S.client || !S.client.connected) { toast('Нет связи'); return; }
+    var copy = { k: 't', id: rid(), d: S.dev, h: S.acct.h, n: S.acct.n, ts: Date.now(), fw: true };
+    if (m.k === 'f') {
+      copy.k = 'f';
+      copy.name = m.name; copy.type = m.type; copy.size = m.size; copy.url = m.url || '';
+    } else copy.t = m.t;
+    publishMsg(chat, copy);
+    if (chatId === S.active) { push(copy); } else {
+      chat.last = { n: S.acct.n, t: copy.k === 'f' ? '📎 ' + (copy.name || 'файл') : copy.t, ts: copy.ts };
+      appendStored(chatId, copy); saveChats(); renderList();
+    }
+    toast('Переслано в «' + chatTitle(chat) + '»');
   }
   function autosize() { el.input.style.height = 'auto'; el.input.style.height = Math.min(el.input.scrollHeight, 130) + 'px'; }
 
@@ -2175,10 +2583,10 @@ safe-buffer/index.js:
     push(m);
     var b64 = url.slice(url.indexOf(',') + 1);
     var topic = msgTopic(chat);
-    S.client.publish(topic, JSON.stringify({ k:'f', id: m.id, d: S.dev, h: S.acct.h, n: S.acct.n,
-      name: name, type: mime, size: size, len: b64.length, ts: m.ts }), { qos: 0 });
+    publishMsg(chat, { k:'f', id: m.id, d: S.dev, h: S.acct.h, n: S.acct.n,
+      name: name, type: mime, size: size, len: b64.length, ts: m.ts });
     for (var i = 0; i < b64.length; i += CHUNK) {
-      S.client.publish(topic, JSON.stringify({ k:'c', id: m.id, d: S.dev, o: i, d: b64.substr(i, CHUNK) }), { qos: 0 });
+      publishMsg(chat, { k:'c', id: m.id, d: S.dev, o: i, d: b64.substr(i, CHUNK) });
     }
   }
 
@@ -2346,6 +2754,7 @@ safe-buffer/index.js:
       return;
     }
     var st = { rec: recorder, stream: stream, chunks: [], started: Date.now(), cancel: false, timer: 0 };
+    publishAct('rec');
     recorder.ondataavailable = function (e) { if (e.data && e.data.size) st.chunks.push(e.data); };
     recorder.onstop = function () {
       clearInterval(st.timer);
@@ -2410,18 +2819,21 @@ safe-buffer/index.js:
       screenStream = null;
     }
     if (S.call && S.call.videoTx) { try { S.call.videoTx.sender.replaceTrack(null); } catch (e) {} }
+    if (S.call && S.call.audioShareTx) { try { S.call.audioShareTx.sender.replaceTrack(null); } catch (e) {} }
+    if (S.call) S.call.shareSound = false;
     if (S.call && S.call.pc) publishCall(S.call.chatId, { sub: 'share', on: false });
     refreshLocalPreview();
-    var b = $('callShare');
+    var b = $('callShare'), bs = $('callShareSound');
     if (b) b.classList.remove('on');
+    if (bs) bs.classList.remove('on');
   }
-  async function toggleScreen() {
+  async function toggleScreen(withSound) {
     var call = S.call;
     if (!call || !call.pc) { toast('Сначала позвоните'); return; }
     if (screenStream) { stopScreen(); toast('Показ экрана остановлен'); return; }
     var st;
     try {
-      st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+      st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: !!withSound });
     } catch (e) {
       toast(e && e.name === 'NotAllowedError' ? 'Показ экрана отменён' : 'Не удалось захватить экран');
       return;
@@ -2432,12 +2844,21 @@ safe-buffer/index.js:
     var track = st.getVideoTracks()[0];
     try { await call.videoTx.sender.replaceTrack(track); }
     catch (e) { toast('Не удалось отправить экран'); st.getTracks().forEach(function (t) { t.stop(); }); return; }
+    var atrack = st.getAudioTracks()[0];
+    if (atrack) {
+      try {
+        if (!call.audioShareTx) call.audioShareTx = call.pc.addTransceiver(atrack, { direction: 'sendrecv' });
+        else await call.audioShareTx.sender.replaceTrack(atrack);
+        call.shareSound = true;
+      } catch (e) { call.shareSound = false; }
+    }
     screenStream = st;
     refreshLocalPreview();
     track.onended = function () { stopScreen(); };
     $('callShare').classList.add('on');
+    $('callShareSound').classList.toggle('on', !!call.shareSound);
     publishCall(call.chatId, { sub: 'share', on: true });
-    toast('Вы показываете экран');
+    toast(call.shareSound ? 'Вы показываете экран со звуком' : 'Вы показываете экран');
   }
 
   /* микрофон и полный экран трансляции */
@@ -2588,6 +3009,7 @@ safe-buffer/index.js:
     $('callSpeaker').classList.toggle('hidden', !speakerAvailable());
     $('callMin').classList.remove('hidden');
     $('callShare').classList.toggle('hidden', !screenAvailable());
+    $('callShareSound').classList.toggle('hidden', !screenAvailable());
     var callNow = S.call;
     var micBtn = $('callMic');
     micBtn.classList.toggle('hidden', !(callNow && callNow.stream));
@@ -2615,8 +3037,17 @@ safe-buffer/index.js:
     return a;
   }
 
-  function playRemote(e) {
-    var a = remoteAudio();
+  /* первый аудиопоток — микрофон собеседника, второй — звук его экрана */
+  function onRemoteTrack(e) {
+    if (e.track && e.track.kind === 'video') { attachRemoteVideo(e); return; }
+    var c = S.call;
+    if (!c) return;
+    c.aux = c.aux || 0;
+    playRemote(e, c.aux);
+    c.aux++;
+  }
+  function playRemote(e, idx) {
+    var a = remoteAudio(idx || 0);
     try { a.muted = false; } catch (err) {}
     var st = (e && e.streams && e.streams[0]) || (e && e.track ? new MediaStream([e.track]) : null);
     if (!st) return;
@@ -2657,7 +3088,7 @@ safe-buffer/index.js:
     call.ringTimer = setTimeout(function () { if (S.call === call && !call.answered) { toast('Никто не ответил'); endCall(true, 'no-answer'); } }, 45000);
     stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
     pc.onicecandidate = function (e) { if (e.candidate) publishCall(call.chatId, { sub: 'ice', c: e.candidate }); };
-    pc.ontrack = function (e) { if (e.track && e.track.kind === "video") attachRemoteVideo(e); else playRemote(e); };
+    pc.ontrack = onRemoteTrack;
     pc.onconnectionstatechange = function () { if (pc.connectionState === 'failed') endCall(true); };
 
     var offer = await pc.createOffer({ offerToReceiveAudio: true });
@@ -2686,7 +3117,7 @@ safe-buffer/index.js:
     call.pc = pc; call.stream = stream;
     call.pendingIce = call.pendingIce || [];
     pc.onicecandidate = function (e) { if (e.candidate) publishCall(call.chatId, { sub: 'ice', c: e.candidate }); };
-    pc.ontrack = function (e) { if (e.track && e.track.kind === "video") attachRemoteVideo(e); else playRemote(e); };
+    pc.ontrack = onRemoteTrack;
     pc.onconnectionstatechange = function () { if (pc.connectionState === 'failed') endCall(true); };
 
     await pc.setRemoteDescription({ type: 'offer', sdp: call.pendingOffer });
@@ -2790,6 +3221,7 @@ safe-buffer/index.js:
     if (v) { v.srcObject = null; v.classList.add('hidden'); }
     var lv = $('callLocal');
     if (lv) { lv.srcObject = null; lv.classList.add('hidden'); }
+    for (var ai = 1; ai <= 3; ai++) { var ae = $('remoteAudio' + ai); if (ae) ae.srcObject = null; }
     setSharing(false);
     callRecord(call.chatId, call.answered && call.startedAt ? (Date.now() - call.startedAt) / 1000 : 0);
     clearInterval(call.timer);
@@ -2823,6 +3255,7 @@ safe-buffer/index.js:
     var chat = S.chats[id];
     if (!chat) return;
     var items = [];
+    items.push({ label: chat.pinned ? 'Открепить' : 'Закрепить', onClick: function () { chat.pinned = !chat.pinned; saveChats(); renderList(); } });
     items.push({ label: 'Переименовать', onClick: function () { renameChat(id); } });
     if (chat.kind === 'room') {
       items.push({ label: 'Скопировать код группы', onClick: function () {
@@ -2855,10 +3288,13 @@ safe-buffer/index.js:
     if (!S.client || !S.client.connected || chat.kind !== 'room' || !chat.isPublic) return;
     var slug = slugOf(chatTitle(chat));
     if (!slug) return;
-    S.client.publish(NS + 'g/' + slug, JSON.stringify({
+    var reg = JSON.stringify({
       k: 'group', code: chat.code, name: chatTitle(chat), slug: slug,
       creator: chat.creator || '', count: (chat.members || []).length, ts: Date.now()
-    }), { qos: 0, retain: true });
+    });
+    S.client.publish(NS + 'g/' + slug, reg, { qos: 0, retain: true });
+    /* публичную группу можно найти и по коду; приватная сюда не попадает */
+    S.client.publish(NS + 'g/code/' + chat.code, reg, { qos: 0, retain: true });
   }
 
   function togglePublic(id) {
@@ -2873,6 +3309,7 @@ safe-buffer/index.js:
     } else {
       var slug = slugOf(chatTitle(chat));
       if (slug && S.client && S.client.connected) S.client.publish(NS + 'g/' + slug, '', { qos: 0, retain: true });
+      if (S.client && S.client.connected) S.client.publish(NS + 'g/code/' + chat.code, '', { qos: 0, retain: true });
       toast('Группа снова приватная');
     }
     renderList();
@@ -3440,6 +3877,7 @@ safe-buffer/index.js:
   }
 
   function maybeNotify(chatId, m) {
+    if (S.chats[chatId] && S.chats[chatId].kind === 'self') return;
     var chat = S.chats[chatId];
     if (!chat || (S.acct && m.d === S.dev)) return;
     var focused = chatId === S.active && !document.hidden && document.hasFocus();
@@ -3649,6 +4087,7 @@ safe-buffer/index.js:
   }
 
   function enqueueMessage(m, chat) {
+    if (!chat || chat.kind === 'self') return;
     if (!S.client || !S.client.connected || !S.acct) return;
     if (m.k !== 't') return;
     var targets = queueHandles(chat);
@@ -3834,6 +4273,27 @@ safe-buffer/index.js:
       if (!chat) return;
       var isActive = chatId === S.active;
 
+      if (m.k === 'pk' && m.pub && m.h) {
+        var est = getEcdh(chat) || { peers: {} };
+        est.peers = est.peers || {};
+        est.peers[m.h] = m.pub;
+        saveEcdh(chat, est);
+        delete ecdhKeys[ecdhId(chat)];
+        if (!est.sent) {
+          est.sent = 1; saveEcdh(chat, est);
+          myPub(chat).then(function (p) {
+            if (S.client && S.client.connected) S.client.publish(msgTopic(chat), JSON.stringify({ k: 'pk', h: S.acct.h, d: S.dev, pub: p }), { qos: 0 });
+          });
+        }
+        return;
+      }
+      if (m.k === 'enc' && m.iv && m.ct) {
+        decryptEnvelope(chat, m).then(function (obj) {
+          if (obj && S.client) S.client.emit('message', topic, { toString: function () { return JSON.stringify(obj); } });
+        });
+        return;
+      }
+
       if (m.k === 'read') {
         chatReads(chatId)[m.h] = m.ts || Date.now();
         saveReads();
@@ -3871,10 +4331,40 @@ safe-buffer/index.js:
         return;
       }
       if (m.k === 'c') { onFileChunk(m, chatId); return; }
-      if (typeof m.t !== 'string' || !m.t) return;
+      if (m.k === 'pin') {
+        chat.pinMsg = m.on ? { id: m.id, n: m.n || '', t: m.t || '', ts: m.ts || Date.now() } : null;
+        saveChats();
+        if (isActive) renderPinBar();
+        return;
+      }
+      if (m.k === 'act' && m.a) {
+        S.acts = S.acts || {};
+        S.acts[chatId] = { n: m.n || '', a: m.a, ts: Date.now() };
+        if (isActive) {
+          updateSub();
+          clearTimeout(S.actT);
+          S.actT = setTimeout(function () {
+            if (S.acts[chatId]) { S.acts[chatId] = null; if (chatId === S.active) updateSub(); }
+          }, 5000);
+        }
+        return;
+      }
+      if (m.k === 'edit' && m.id && typeof m.t === 'string') {
+        var em = S.log.filter(function (x) { return x.id === m.id; })[0];
+        if (em) {
+          em.t = m.t; em.ed = m.ed || Date.now();
+          if (isActive) {
+            var en = S.nodes[m.id];
+            if (en && en.parentNode) { var fresh = msgEl(em); en.parentNode.replaceChild(fresh, en); }
+            saveLog();
+          } else replaceInStored(chatId, m.id, { t: em.t, ed: em.ed });
+        }
+        return;
+      }
 
       m.k = 't';
       m.ts = m.ts || Date.now();
+      if (m.mn && m.mn.indexOf(S.acct.h) >= 0) { playPing(); toast((m.n || 'Собеседник') + ' упомянул вас'); }
       if (isActive) { push(m); publishRead(); }
       else {
         chat.last = { n: m.n || '', t: m.t, ts: m.ts };
@@ -3887,8 +4377,15 @@ safe-buffer/index.js:
     }));
   }
 
-  function dropFromStored(chatId, id) {
+  function replaceInStored(chatId, id, patch) {
     var arr = jget('mt.log.' + chatId, []);
+    var m = arr.filter(function (x) { return x.id === id; })[0];
+    if (!m) return;
+    Object.keys(patch).forEach(function (k) { m[k] = patch[k]; });
+    set('mt.log.' + chatId, JSON.stringify(arr));
+  }
+
+  function dropFromStored(chatId, id) {    var arr = jget('mt.log.' + chatId, []);
     arr = arr.filter(function (m) { return m.id !== id; });
     set('mt.log.' + chatId, JSON.stringify(arr));
   }
@@ -3898,7 +4395,7 @@ safe-buffer/index.js:
   el.input.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(); }
   });
-  el.input.addEventListener('input', autosize);
+  el.input.addEventListener('input', function () { autosize(); publishAct('type'); saveDraft(); });
   el.input.addEventListener('paste', function (e) {
     var items = (e.clipboardData || {}).items || [];
     for (var i = 0; i < items.length; i++) {
@@ -3908,6 +4405,36 @@ safe-buffer/index.js:
       }
     }
   });
+  /* свайп вправо — ответ, двойной клик — реакция */
+  (function () {
+    var sx = 0, sy = 0, row = null;
+    el.msgs.addEventListener('pointerdown', function (e) {
+      row = e.target.closest ? e.target.closest('.msg-row') : null;
+      if (row) { sx = e.clientX; sy = e.clientY; }
+    });
+    el.msgs.addEventListener('pointerup', function (e) {
+      if (!row) return;
+      var dx = e.clientX - sx, dy = Math.abs(e.clientY - sy), m = row.__m;
+      row = null;
+      if (m && m.k !== 'call' && dx > 70 && dy < 50) setReply(m);
+    });
+    el.msgs.addEventListener('dblclick', function (e) {
+      var r = e.target.closest ? e.target.closest('.msg-row') : null;
+      if (r && r.__m && r.__m.k !== 'call') toggleReaction(r.__m, '❤️');
+    });
+  })();
+  var newCount = 0;
+  $('toBottom').onclick = function () {
+    newCount = 0;
+    $('toBottom').classList.add('hidden');
+    $('toBottomN').textContent = '';
+    scrollDown();
+  };
+  el.msgs.addEventListener('scroll', function () {
+    if (atBottom()) { newCount = 0; $('toBottom').classList.add('hidden'); $('toBottomN').textContent = ''; }
+  });
+  $('pinClose').onclick = function () { setPinMsg(null, false); };
+  $('searchBtn').onclick = chatSearch;
   $('attachBtn').onclick = function () { el.fileInput.click(); };
   el.fileInput.onchange = function () {
     Array.prototype.forEach.call(el.fileInput.files, function (f) { sendFile(f); });
@@ -4008,7 +4535,8 @@ $('recBtn').onclick = function () { if (S.rec) stopRecording(true); else startRe
   $('recSendBtn').onclick = function () { stopRecording(true); };
   $('callBtn').onclick = function () { startCall(); };
   $('callSpeaker').onclick = function () { applySpeaker(!speakerOn); };
-  $('callShare').onclick = function (e) { e.stopPropagation(); toggleScreen(); };
+  $('callShare').onclick = function (e) { e.stopPropagation(); toggleScreen(false); };
+  $('callShareSound').onclick = function (e) { e.stopPropagation(); toggleScreen(true); };
   $('callMic').onclick = function (e) { e.stopPropagation(); var c = S.call; if (c && c.stream) applyMic(c.micOn === false); };
   $('callCam').onclick = function (e) {
     e.stopPropagation();
@@ -4090,6 +4618,11 @@ $('recBtn').onclick = function () { if (S.rec) stopRecording(true); else startRe
 
   setInterval(function () { if (S.active) updateSub(); }, 30000);
 })();
+</script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./sw.js').catch(function () {});
+}
 </script>
 </body>
 </html>
