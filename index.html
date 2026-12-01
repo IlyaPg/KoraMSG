@@ -2578,10 +2578,30 @@ safe-buffer/index.js:
     var a = $('remoteAudio');
     if (!a) {
       a = document.createElement('audio');
-      a.id = 'remoteAudio'; a.autoplay = true; a.className = 'hidden';
+      a.id = 'remoteAudio';
+      a.autoplay = true;
+      a.setAttribute('playsinline', '');
+      /* не display:none — часть браузеров не играет скрытый элемент */
+      a.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
       document.body.appendChild(a);
     }
     return a;
+  }
+
+  function playRemote(e) {
+    var a = remoteAudio();
+    try { a.muted = false; } catch (err) {}
+    var st = (e && e.streams && e.streams[0]) || (e && e.track ? new MediaStream([e.track]) : null);
+    if (!st) return;
+    a.srcObject = st;
+    var p = a.play();
+    if (p && p.catch) p.catch(function () {
+      toast('Нажмите на страницу, чтобы включить звук звонка');
+      document.addEventListener('click', function once() {
+        document.removeEventListener('click', once);
+        a.play().catch(function () {});
+      }, { once: true });
+    });
   }
 
   function callTick(call) {
@@ -2610,7 +2630,7 @@ safe-buffer/index.js:
     call.ringTimer = setTimeout(function () { if (S.call === call && !call.answered) { toast('Никто не ответил'); endCall(true, 'no-answer'); } }, 45000);
     stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
     pc.onicecandidate = function (e) { if (e.candidate) publishCall(call.chatId, { sub: 'ice', c: e.candidate }); };
-    pc.ontrack = function (e) { if (e.track && e.track.kind === "video") attachRemoteVideo(e); else remoteAudio().srcObject = e.streams[0]; };
+    pc.ontrack = function (e) { if (e.track && e.track.kind === "video") attachRemoteVideo(e); else playRemote(e); };
     pc.onconnectionstatechange = function () { if (pc.connectionState === 'failed') endCall(true); };
 
     var offer = await pc.createOffer({ offerToReceiveAudio: true });
@@ -2637,20 +2657,25 @@ safe-buffer/index.js:
     var pc = new RTCPeerConnection({ iceServers: STUN });
     call.pc = pc; call.stream = stream;
     call.pendingIce = call.pendingIce || [];
-    stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
     pc.onicecandidate = function (e) { if (e.candidate) publishCall(call.chatId, { sub: 'ice', c: e.candidate }); };
-    pc.ontrack = function (e) { if (e.track && e.track.kind === "video") attachRemoteVideo(e); else remoteAudio().srcObject = e.streams[0]; };
+    pc.ontrack = function (e) { if (e.track && e.track.kind === "video") attachRemoteVideo(e); else playRemote(e); };
     pc.onconnectionstatechange = function () { if (pc.connectionState === 'failed') endCall(true); };
 
     await pc.setRemoteDescription({ type: 'offer', sdp: call.pendingOffer });
-    try {
-      pc.getTransceivers().forEach(function (t) {
-        if (t.receiver && t.receiver.track && t.receiver.track.kind === 'video') {
-          t.direction = 'sendrecv';
-          call.videoTx = t;
-        }
-      });
-    } catch (e) {}
+    /* отвечаем по присланным m-line: свой микрофон уходит в аудио-трансивер звонящего,
+       иначе у принимающего пропадает входящий звук */
+    pc.getTransceivers().forEach(function (t) {
+      var kind = t.receiver && t.receiver.track && t.receiver.track.kind;
+      if (kind === 'video') { t.direction = 'sendrecv'; call.videoTx = t; }
+      if (kind === 'audio') { t.direction = 'sendrecv'; }
+    });
+    stream.getTracks().forEach(function (tr) {
+      var tx = pc.getTransceivers().filter(function (t) {
+        return t.receiver && t.receiver.track && t.receiver.track.kind === tr.kind && !t.sender.track;
+      })[0];
+      try { if (tx) tx.sender.replaceTrack(tr); else pc.addTrack(tr, stream); }
+      catch (err) { try { pc.addTrack(tr, stream); } catch (e2) {} }
+    });
     flushIce(call);
     var answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
