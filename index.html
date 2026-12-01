@@ -3651,16 +3651,18 @@ function decryptWith(key, m) {
       if (!snapData) { toast('Не удалось сохранить текущий аккаунт'); return; }
       try { localStorage.setItem('mt.snap.' + S.acct.h, snapData); } catch (e) { toast('Мало места для сохранения аккаунта'); return; }
     }
-    S.acct = null;
     var snap = '';
     try { snap = localStorage.getItem('mt.snap.' + handle) || ''; } catch (e) {}
-    accWipeCurrent();
-    if (snap) {
-      try {
-        var obj = JSON.parse(snap);
-        Object.keys(obj).forEach(function (k) { try { localStorage.setItem(k, obj[k]); } catch (e) {} });
-      } catch (e) {}
-    }
+    var obj = null;
+    if (snap) { try { obj = JSON.parse(snap); } catch (e) { obj = null; } }
+    if (!obj || !obj['mt.acct']) { toast('Нет сохранённой копии @' + handle + ' — войдите заново'); return; }
+    var oldKeys = accSnapshotKeys();
+    var failed = false;
+    Object.keys(obj).forEach(function (k) { try { localStorage.setItem(k, obj[k]); } catch (e) { failed = true; } });
+    var check = null;
+    try { check = JSON.parse(localStorage.getItem('mt.acct') || 'null'); } catch (e) {}
+    if (failed || !check || check.h !== handle) { toast('Не удалось восстановить аккаунт — данные не тронуты'); return; }
+    Object.keys(oldKeys).forEach(function (k) { if (!(k in obj)) { try { localStorage.removeItem(k); } catch (e) {} } });
     try { localStorage.setItem('mt.current', handle); } catch (e) {}
     location.reload();
   }
