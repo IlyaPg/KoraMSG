@@ -346,6 +346,13 @@
     border:1px solid rgba(255,255,255,.18);object-fit:contain}
   #callLocal{width:100%;max-width:min(96vw,1280px);max-height:56vh;border-radius:14px;background:#000;
     border:1px solid rgba(255,255,255,.18);object-fit:contain}
+  #callLocal.mirror{transform:scaleX(-1)}
+  .call-overlay.sharing #callLocal.pip{position:absolute; left:14px; bottom:14px; z-index:2; flex:0 0 auto;
+    width:min(26vw,260px); height:auto; max-height:34vh; border-radius:10px;
+    border-color:rgba(255,255,255,.35); box-shadow:0 10px 28px rgba(0,0,0,.55)}
+  @media (max-width:560px){
+    .call-overlay.sharing #callLocal.pip{width:min(34vw,150px); left:auto; right:10px; bottom:auto; top:56px; max-height:24vh}
+  }
   .call-overlay.mini #callLocal{display:none}
   /* режим показа экрана: большое видео по центру, управление справа */
   .call-overlay.sharing{padding:12px}
@@ -2404,7 +2411,7 @@ safe-buffer/index.js:
     }
     if (S.call && S.call.videoTx) { try { S.call.videoTx.sender.replaceTrack(null); } catch (e) {} }
     if (S.call && S.call.pc) publishCall(S.call.chatId, { sub: 'share', on: false });
-    if ($('callLocal')) { $('callLocal').srcObject = null; updateStage(); }
+    refreshLocalPreview();
     var b = $('callShare');
     if (b) b.classList.remove('on');
   }
@@ -2426,8 +2433,7 @@ safe-buffer/index.js:
     try { await call.videoTx.sender.replaceTrack(track); }
     catch (e) { toast('Не удалось отправить экран'); st.getTracks().forEach(function (t) { t.stop(); }); return; }
     screenStream = st;
-    $('callLocal').srcObject = st;
-    updateStage();
+    refreshLocalPreview();
     track.onended = function () { stopScreen(); };
     $('callShare').classList.add('on');
     publishCall(call.chatId, { sub: 'share', on: true });
@@ -2463,7 +2469,7 @@ safe-buffer/index.js:
 
   /* режимы звонка: обычный (иконка) и видео (камера, только ПК) */
   function camAvailable() {
-    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && innerWidth > 820;
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   }
   function setCallMode(mode) {
     var call = S.call;
@@ -2479,10 +2485,17 @@ safe-buffer/index.js:
   async function startCam() {
     var call = S.call;
     if (!call || !call.pc) { toast('Сначала начните звонок'); return; }
-    if (!camAvailable()) { toast('Камера доступна только на компьютере'); return; }
+    if (!camAvailable()) { toast('Камера не поддерживается этим браузером'); return; }
     stopScreen();
-    try { call.cam = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false }); }
-    catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Камера не разрешена' : 'Не удалось включить камеру'); return; }
+    var want = { video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
+    try { call.cam = await navigator.mediaDevices.getUserMedia(want); }
+    catch (e) {
+      try { call.cam = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+      catch (e2) {
+        toast(e2 && e2.name === 'NotAllowedError' ? 'Камера не разрешена' : 'Не удалось включить камеру');
+        return;
+      }
+    }
     var track = call.cam.getVideoTracks()[0];
     if (!call.videoTx) { try { call.videoTx = call.pc.addTransceiver(track, { direction: 'sendrecv' }); } catch (e) {} }
     try { await call.videoTx.sender.replaceTrack(track); }
@@ -2492,6 +2505,7 @@ safe-buffer/index.js:
     b.classList.add('on');
     b.setAttribute('aria-pressed', 'true');
     publishCall(call.chatId, { sub: 'cam', on: true });
+    refreshLocalPreview();
     toast('Камера включена');
   }
   function stopCam() {
@@ -2504,6 +2518,18 @@ safe-buffer/index.js:
     if (call && call.videoTx && !screenStream) { try { call.videoTx.sender.replaceTrack(null); } catch (e) {} }
     var b = $('callCam');
     if (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); }
+    refreshLocalPreview();
+  }
+
+  /* своё видео в окне: камера или демонстрация экрана */
+  function refreshLocalPreview() {
+    var lv = $('callLocal');
+    if (!lv) return;
+    var call = S.call;
+    var src = (call && call.cam) || screenStream || null;
+    lv.srcObject = src;
+    lv.classList.toggle('mirror', !!(call && call.cam));
+    updateStage();
   }
 
   /* что показываем в окне: экран друга в приоритете, иначе свой экран при демонстрации */
@@ -2515,7 +2541,8 @@ safe-buffer/index.js:
     var showRemote = !!(call && (call.remoteShare || call.remoteCam) && rv.srcObject);
     var showLocal = !!lv.srcObject;
     rv.classList.toggle('hidden', !showRemote);
-    lv.classList.toggle('hidden', !showLocal || showRemote);
+    lv.classList.toggle('hidden', !showLocal);
+    lv.classList.toggle('pip', showLocal && showRemote);
     setSharing(showRemote || showLocal);
   }
 
@@ -2636,6 +2663,7 @@ safe-buffer/index.js:
     var offer = await pc.createOffer({ offerToReceiveAudio: true });
     await pc.setLocalDescription(offer);
     publishCall(call.chatId, { sub: 'offer', sdp: offer.sdp, n: S.acct.n });
+    startRingback();
     callAudio(true);
     applySpeaker(false);
     showCall(chatTitle(chat), 'вызов…', [
@@ -2685,6 +2713,8 @@ safe-buffer/index.js:
     callAudio(true);
     applySpeaker(false);
     call.startedAt = Date.now();
+    stopRingback();
+    playConnectSound();
     var chat = S.chats[call.chatId];
     showCall(chat ? chatTitle(chat) : 'Звонок', 'в звонке', [
       { icon: '✕', cls: 'no', label: 'Завершить', onClick: function () { endCall(true); } }
@@ -2721,6 +2751,8 @@ safe-buffer/index.js:
         callAudio(true);
         applySpeaker(false);
         call.startedAt = Date.now();
+        stopRingback();
+        playConnectSound();
         var chat = S.chats[chatId];
         showCall(chat ? chatTitle(chat) : 'Звонок', 'в звонке', [
           { icon: '✕', cls: 'no', label: 'Завершить', onClick: function () { endCall(true); } }
@@ -2746,8 +2778,9 @@ safe-buffer/index.js:
 
   function endCall(broadcast, reason) {
     var call = S.call;
-    if (!call) { hideCall(); stopRing(); stopCallNet(); return; }
+    if (!call) { hideCall(); stopRing(); stopRingback(); stopCallNet(); return; }
     stopRing();
+    stopRingback();
     if (broadcast) publishCall(call.chatId, { sub: 'end', reason: reason || '' });
     applySpeaker(false);
     callAudio(false);
@@ -3455,19 +3488,61 @@ safe-buffer/index.js:
   function stopRing() {
     clearInterval(ring.timer);
     ring.timer = 0;
-    if (ring.audio) { try { ring.audio.pause(); } catch (e) {} ring.audio = null; }
+    if (ring.audio) {
+      try { ring.audio.pause(); } catch (e) {}
+      try { if (ring.audio.parentNode) ring.audio.parentNode.removeChild(ring.audio); } catch (e) {}
+      ring.audio = null;
+    }
   }
+
+  /* короткий сигнал: подтверждение ответа и гудки вызова */
+  function playNotes(notes, vol) {
+    var ctx = ringCtx();
+    if (!ctx) return;
+    var t = ctx.currentTime + 0.03;
+    notes.forEach(function (n) {
+      var freq = n[0], dur = n[1];
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol || 0.09, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+      t += dur;
+    });
+  }
+  function playConnectSound() { playNotes([[660, 0.11], [990, 0.17]], 0.1); }
+
+  var ringback = { timer: 0 };
+  function startRingback() {
+    stopRingback();
+    var beep = function () { playNotes([[425, 0.85]], 0.05); };
+    beep();
+    ringback.timer = setInterval(beep, 4000);
+  }
+  function stopRingback() { clearInterval(ringback.timer); ringback.timer = 0; }
 
   function startRing() {
     stopRing();
     var cfg = S.ringtone || { id: 'classic' };
     if (cfg.id === 'none') return;
     if (cfg.id === 'custom' && S.ringCustom && S.ringCustom.url) {
-      var a = new Audio(S.ringCustom.url);
+      var a = document.createElement('audio');
+      a.src = S.ringCustom.url;
       a.loop = true;
-      a.volume = 0.85;
-      a.play().catch(function () {});
+      a.volume = 0.9;
+      a.preload = 'auto';
+      a.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px';
+      document.body.appendChild(a);
       ring.audio = a;
+      var tryPlay = function () { var p = a.play(); if (p && p.catch) p.catch(function () {}); };
+      tryPlay();
+      /* часть браузеров ставит звук на паузу сама — возвращаем, пока идёт вызов */
+      ring.timer = setInterval(function () {
+        if (ring.audio === a && a.paused) tryPlay();
+      }, 1200);
       return;
     }
     var preset = RINGTONES[cfg.id] || RINGTONES.classic;
