@@ -856,21 +856,13 @@ safe-buffer/index.js:
       return crypto.subtle.importKey('raw', bits, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
     }).then(function (k) { ecdhKeys[id] = k; return k; }).catch(function () { return null; });
   }
-  function chatKey(chat) {
-    if (chat.kind !== 'dm') return legacyKey(chat);
-    return sharedKey(chat).then(function (k) { return k || legacyKey(chat); });
-  }
-  function decryptWith(key, m) {
+function decryptWith(key, m) {
     if (!key) return Promise.resolve(null);
     return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64dec(m.iv) }, key, b64dec(m.ct))
       .then(function (buf) { return JSON.parse(new TextDecoder().decode(buf)); }).catch(function () { return null; });
   }
   function decryptEnvelope(chat, m) {
-    var legacy = legacyKey(chat);
-    if (chat.kind !== 'dm') return legacy.then(function (k) { return decryptWith(k, m); });
-    return sharedKey(chat).then(function (k) {
-      return decryptWith(k, m).then(function (r) { return r ? r : legacy.then(function (lk) { return decryptWith(lk, m); }); });
-    }).catch(function () { return legacy.then(function (k) { return decryptWith(k, m); }); });
+    return legacyKey(chat).then(function (k) { return decryptWith(k, m); });
   }
   /* шифруем по очереди, чтобы куски файлов не обгоняли друг друга */
   function publishMsg(chat, obj) {
@@ -878,7 +870,7 @@ safe-buffer/index.js:
     if (!S.client || !S.client.connected) return;
     var topic = msgTopic(chat), json = JSON.stringify(obj);
     encQueue = encQueue.then(function () {
-      return chatKey(chat).then(function (key) {
+      return legacyKey(chat).then(function (key) {
         var iv = crypto.getRandomValues(new Uint8Array(12));
         return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(json))
           .then(function (ct) {
@@ -1859,9 +1851,6 @@ safe-buffer/index.js:
       S.client.subscribe(msgTopic(chat), { qos: 0 });
       S.client.subscribe(msgTopic(chat) + '/presence/+', { qos: 0 });
       mapTopic(chat);
-      if (chat.kind === 'dm') myPub(chat).then(function (p) {
-        if (S.client && S.client.connected) S.client.publish(msgTopic(chat), JSON.stringify({ k: 'pk', h: S.acct.h, d: S.dev, pub: p }), { qos: 0 });
-      });
       publishPresence();
     }
     if (chat.kind === 'room') {
@@ -4272,22 +4261,7 @@ safe-buffer/index.js:
       var chat = S.chats[chatId];
       if (!chat) return;
       var isActive = chatId === S.active;
-
-      if (m.k === 'pk' && m.pub && m.h) {
-        var est = getEcdh(chat) || { peers: {} };
-        est.peers = est.peers || {};
-        est.peers[m.h] = m.pub;
-        saveEcdh(chat, est);
-        delete ecdhKeys[ecdhId(chat)];
-        if (!est.sent) {
-          est.sent = 1; saveEcdh(chat, est);
-          myPub(chat).then(function (p) {
-            if (S.client && S.client.connected) S.client.publish(msgTopic(chat), JSON.stringify({ k: 'pk', h: S.acct.h, d: S.dev, pub: p }), { qos: 0 });
-          });
-        }
-        return;
-      }
-      if (m.k === 'enc' && m.iv && m.ct) {
+if (m.k === 'enc' && m.iv && m.ct) {
         decryptEnvelope(chat, m).then(function (obj) {
           if (obj && S.client) S.client.emit('message', topic, { toString: function () { return JSON.stringify(obj); } });
         });
